@@ -5,113 +5,683 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Сканер чека</title>
+<title>Бюджет</title>
 <link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
-  body { margin: 0; background: #10121c; color: #fff; font: 16px/1.4 Roboto, sans-serif; }
-  #view { position: relative; height: 72vh; height: 72svh; overflow: hidden; background: #000; }
-  video { width: 100%; height: 100%; object-fit: cover; }
-  #frame { position: absolute; left: 50%; top: 50%; width: min(76vw, 60svh); aspect-ratio: 1; transform: translate(-50%, -50%);
+  :root { --main: #535fc1; --soft: #eef0fb; --text: #1d2030; --muted: #6b7083; --line: #d9dcea; --bad: #b3261e; --good: #1b7f4b; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.4 Roboto, sans-serif; color: var(--text); margin: 0 auto; padding: 16px 16px 40px; max-width: 520px; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  .big { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .card { background: var(--soft); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .others { display: flex; gap: 20px; margin-top: 10px; font-weight: 500; }
+  .button { display: block; width: 100%; min-height: 54px; padding: 14px; margin: 10px 0; border: 0; border-radius: 12px; font: 500 17px/26px Roboto, sans-serif;
+    text-align: center; text-decoration: none; background: var(--soft); color: var(--main); }
+  .main { background: var(--main); color: #fff; }
+  .button:disabled { opacity: .5; }
+  .back { background: none; border: 0; color: var(--main); font: 500 16px Roboto, sans-serif; padding: 8px 0; min-height: 40px; }
+  label { display: block; margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+  input, select { display: block; width: 100%; min-height: 50px; margin-top: 4px; padding: 10px 12px; font: 17px Roboto, sans-serif; color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chips button, .switch button { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 20px; padding: 8px 14px; font: 15px Roboto, sans-serif; }
+  .switch { display: flex; gap: 8px; margin-top: 8px; }
+  .switch button { flex: 1; min-height: 44px; border-radius: 10px; }
+  .switch .on { background: var(--main); border-color: var(--main); color: #fff; }
+  .note { border-radius: 12px; padding: 12px 14px; margin: 12px 0; font-size: 15px; background: #fdecea; color: var(--bad); }
+  .note.good { background: #e6f4ec; color: var(--good); }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .item select { grid-column: 1 / 3; min-height: 42px; font-size: 15px; margin: 0; }
+  .item.moved select { border-color: var(--main); background: var(--soft); }
+  .bank { display: grid; grid-template-columns: 70px 1fr 100px; align-items: center; gap: 12px; margin: 6px 0; }
+  .bank input { margin: 0; min-height: 44px; }
+  .bank span:last-child { text-align: right; }
+  #view { position: relative; height: 68vh; height: 68svh; overflow: hidden; border-radius: 16px; background: #000; }
+  #view video { width: 100%; height: 100%; object-fit: cover; }
+  #frame { position: absolute; left: 50%; top: 50%; width: min(76vw, 56svh); aspect-ratio: 1; transform: translate(-50%, -50%);
     border: 3px solid rgba(255, 255, 255, .85); border-radius: 18px; }
-  #text { padding: 14px 16px 4px; text-align: center; min-height: 44px; }
-  .row { display: flex; gap: 12px; padding: 10px 16px; }
-  .row > * { flex: 1; padding: 14px 8px; border: 0; border-radius: 12px; background: #2a2e42; color: #fff; font: 500 16px Roboto, sans-serif;
-    text-align: center; text-decoration: none; }
-  input { display: none; }
+  #scanText { padding: 12px 0; text-align: center; min-height: 46px; }
+  #photo { display: none; }
+  .scanning { background: #10121c; color: #fff; }
+  .scanning .button { margin: 0; background: #2a2e42; color: #fff; }
+  #code { margin: 16px 0; background: #fff; }
+  #code img { display: block; width: 100%; image-rendering: pixelated; }
+  .total { display: flex; justify-content: space-between; font-weight: 700; margin-top: 12px; }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js"
-  integrity="sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof" crossorigin="anonymous"></script>
 </head>
 <body>
-<div id="view"><video id="video" playsinline muted></video><div id="frame"></div></div>
-<div id="text">Включаю камеру…</div>
-<div class="row">
-  <a id="back" href="#">Назад</a>
-  <label>Фото чека<input id="photo" type="file" accept="image/*" capture="environment"></label>
-</div>
+<div id="note" class="note" hidden></div>
+
+<section id="home">
+  <div class="card">
+    <div class="muted">Наличные сейчас</div>
+    <div class="big" id="cash">…</div>
+    <div class="others" id="others"></div>
+  </div>
+  <button class="button main" data-open="scan">Сканировать чек</button>
+  <button class="button" data-open="manual">Без чека</button>
+  <button class="button" data-open="exchange">Обмен валюты</button>
+  <button class="button" data-open="count">Пересчитать наличные</button>
+  <button class="back" data-open="share">Подключить телефон</button>
+</section>
+
+<section id="scan" hidden>
+  <div id="view"><video id="video" playsinline muted></video><div id="frame"></div></div>
+  <div id="scanText"></div>
+  <div class="pair">
+    <button class="button" data-open="home">Назад</button>
+    <label class="button">Фото чека<input id="photo" type="file" accept="image/*" capture="environment"></label>
+  </div>
+</section>
+
+<section id="connect" hidden>
+  <h1>Подключение к таблице</h1>
+  <label>Адрес приложения<input id="connectApp" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label>Ключ<input id="connectKey" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <button class="button main" id="saveConnect">Подключить</button>
+</section>
+
+<section id="share" hidden>
+  <button class="back" data-open="home">← Назад</button>
+  <h1>Подключить телефон</h1>
+  <div class="muted">Наведи камеру телефона и открой ссылку. В коде лежит ключ от бюджета, никому его не показывай.</div>
+  <div id="code"></div>
+</section>
+
+<section id="purchase" hidden>
+  <button class="back" data-open="home">← Назад</button>
+  <h1 id="purchaseTitle"></h1>
+  <div class="muted" id="receiptPlace"></div>
+  <div class="switch" id="direction"><button data-value="1">Расход</button><button data-value="-1">Приход</button></div>
+  <label>Магазин<input id="shop" autocomplete="off" placeholder="начни вводить название"></label>
+  <div class="chips" id="shopChips"></div>
+  <div class="muted" id="shopNew" hidden></div>
+  <label>Статья<select id="category"></select></label>
+  <div class="pair">
+    <label>Сумма<input id="amount" inputmode="decimal" autocomplete="off"></label>
+    <label>Валюта<select id="currency"></select></label>
+  </div>
+  <label>Дата<input id="date" type="date"></label>
+  <div id="itemsBox" hidden>
+    <button class="button" id="itemsToggle"></button>
+    <div id="items" hidden></div>
+  </div>
+  <div id="split" class="note good" hidden></div>
+  <button class="button main" id="savePurchase">Записать</button>
+</section>
+
+<section id="exchange" hidden>
+  <button class="back" data-open="home">← Назад</button>
+  <h1>Обмен на динары</h1>
+  <div class="switch" id="exchangeCurrency"></div>
+  <div class="muted" id="exchangeLeft" style="margin-top:8px"></div>
+  <div class="pair">
+    <label>Отдаю<input id="given" inputmode="decimal" autocomplete="off"></label>
+    <label>Получаю динаров<input id="dinars" inputmode="decimal" autocomplete="off"></label>
+  </div>
+  <div class="muted" id="exchangeRate" style="margin-top:8px"></div>
+  <label>Дата<input id="exchangeDate" type="date"></label>
+  <button class="button main" id="saveExchange">Записать</button>
+</section>
+
+<section id="count" hidden>
+  <button class="back" data-open="home">← Назад</button>
+  <h1>Наличные на руках</h1>
+  <div class="muted">Сколько купюр каждого номинала</div>
+  <div id="banknotes"></div>
+  <div class="total"><span>На руках</span><span id="countActual"></span></div>
+  <div class="total"><span>В бюджете</span><span id="countExpected"></span></div>
+  <div class="note good" id="countResult"></div>
+  <button class="button main" id="saveCount">Записать</button>
+</section>
+
 <script>
-  // Страница только читает QR и передаёт ссылку из него в приложение. Данных и паролей здесь нет.
+  // Страница публичная: сумм, названий и ключа в ней нет. Адрес скрипта и ключ хранятся только на устройстве.
+  const APP_PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+  const CONNECTION_KEY = 'budget-connection';
   const RECEIPT_PREFIX = 'https://suf.purs.gov.rs/v/?vl=';
-  const APP_PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/(exec|dev)$/;
-  const APP_KEY = 'budget-app-url';
   const SCAN_PAUSE_MS = 120;
+  // Скрипт сам ждёт очереди до 20 с и ещё ходит в налоговую.
+  const ANSWER_WAIT_MS = 60000;
+  const QR_READER = { url: 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js',
+    integrity: 'sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof' };
+  const QR_WRITER = { url: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
+    integrity: 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k' };
+  const QR_CELL_PIXELS = 6;
+  const ROUND_TO = 10;
+  const MAX_CHIPS = 6;
+  const CASH = 'Din';
+  const CARD = 'Card';
+  const LOSS = 'Gubitak';
+  const SIGNS = { Din: 'din', Euro: '€', Dolar: '$' };
+  const SECTIONS = ['home', 'scan', 'purchase', 'exchange', 'count', 'connect', 'share'];
 
-  const video = document.getElementById('video');
-  const say = text => { document.getElementById('text').textContent = text; };
-  let isDone = false;
+  let connection = null;
+  let state = null;
+  let stateNumber = 0;
+  let isLoading = false;
+  let isReadingReceipt = false;
+  let receipt = null;
+  let direction = 1;
+  let exchangeCurrency = '';
+  let operation = '';
+  let isSaving = false;
 
-  /** Адрес приложения приходит от него самого после решётки и запоминается на телефоне. */
-  function findApp() {
-    const passed = new URLSearchParams(location.hash.slice(1)).get('app');
-    if (passed && APP_PATTERN.test(passed)) { localStorage.setItem(APP_KEY, passed); }
-    const saved = localStorage.getItem(APP_KEY) || '';
-    return APP_PATTERN.test(saved) ? saved : '';
+  const $ = id => document.getElementById(id);
+  const money = value => (Math.round(value * 100) / 100).toLocaleString('ru-RU');
+  const roundMoney = value => Math.round(value / ROUND_TO) * ROUND_TO;
+  const parse = text => Number(String(text).replace(/\s/g, '').replace(',', '.')) || 0;
+  const plain = text => text.toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const isOpen = name => !$(name).hidden;
+  const balance = currency => state.balances.find(item => item.currency === currency) || { left: 0, rate: 0 };
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) { node.textContent = text; }
+    if (className) { node.className = className; }
+    return node;
   }
 
-  const app = findApp();
-
-  function accept(text) {
-    if (!text.startsWith(RECEIPT_PREFIX)) { say('Это другой QR. Нужен код с фискального чека'); return false; }
-    isDone = true;
-    stop();
-    say('Чек прочитан, открываю…');
-    location.replace(app + '?r=' + encodeURIComponent(text));
-    return true;
+  function note(text, isGood) {
+    delete $('note').dataset.isLoading;
+    $('note').hidden = !text;
+    $('note').textContent = text || '';
+    $('note').className = 'note' + (isGood ? ' good' : '');
+    if (text) { window.scrollTo(0, 0); }
   }
 
-  function stop() {
-    if (video.srcObject) { video.srcObject.getTracks().forEach(track => track.stop()); }
-    video.srcObject = null;
+  // ---------- Связь со скриптом таблицы ----------
+
+  /** Обычный текст без cookies: браузер пускает такой запрос на чужой сайт, а аккаунты Google в нём не участвуют. */
+  async function call(action, argument, target = connection) {
+    let text;
+    try {
+      const response = await fetch(target.app, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(ANSWER_WAIT_MS),
+        body: JSON.stringify({ key: target.key, action: action, argument: argument }) });
+      text = await response.text();
+    } catch (error) {
+      throw new Error('Нет связи с таблицей. Проверь интернет и нажми ещё раз: дважды одно и то же не запишется');
+    }
+    let answer;
+    try {
+      answer = JSON.parse(text);
+    } catch (error) {
+      throw new Error('Google вернул ошибку вместо данных. Попробуй ещё раз');
+    }
+    if (answer.error) { throw Object.assign(new Error(answer.error), { isKeyWrong: answer.isKeyWrong }); }
+    return answer.result;
+  }
+
+  function setState(value) {
+    state = value;
+    stateNumber++;
+    fillHome();
+  }
+
+  async function loadState() {
+    if (isLoading) { return; }
+    isLoading = true;
+    const number = stateNumber;
+    try {
+      const loaded = await call('state');
+      // Пока остатки ехали, могла записаться покупка: тогда на экране уже более свежие.
+      if (number === stateNumber) { setState(loaded); }
+      if (isOpen('home') && $('note').dataset.isLoading) { note(''); }
+    } catch (error) {
+      if (error.isKeyWrong) { showConnect(connection); }
+      if (!state || error.isKeyWrong) { note(error.message); }
+    }
+    isLoading = false;
+  }
+
+  function open(name) {
+    if (name !== 'scan') { stopCamera(); }
+    document.body.classList.toggle('scanning', name === 'scan');
+    SECTIONS.forEach(id => { $(id).hidden = id !== name; });
+    operation = Date.now() + '-' + Math.random().toString(36).slice(2);
+    window.scrollTo(0, 0);
+    // Чтобы кнопка «Назад» телефона вела на главный экран, а не закрывала приложение.
+    const isInner = name !== 'home' && name !== 'connect';
+    if (isInner && !history.state) { history.pushState('inner', ''); }
+    if (!isInner && history.state) { history.back(); }
+  }
+
+  window.addEventListener('popstate', () => {
+    if (history.state || isOpen('home') || isOpen('connect')) { return; }
+    if (isSaving) { history.pushState('inner', ''); return; }
+    note('');
+    open('home');
+  });
+
+  function loadScript(library) {
+    library.ready = library.ready || new Promise((resolve, reject) => {
+      const script = element('script');
+      Object.assign(script, { src: library.url, integrity: library.integrity, crossOrigin: 'anonymous', onload: resolve,
+        onerror: () => { library.ready = null; reject(new Error('не загрузилась библиотека, проверь интернет')); } });
+      document.head.append(script);
+    });
+    return library.ready;
+  }
+
+  function options(select, values, selected, emptyText) {
+    select.textContent = '';
+    if (!values.includes(selected)) {
+      const empty = element('option', emptyText || 'выбери');
+      empty.value = '';
+      select.append(empty);
+    }
+    values.forEach(value => { const option = element('option', value); option.value = value; select.append(option); });
+    select.value = values.includes(selected) ? selected : '';
+  }
+
+  // Сначала статьи из сводки месяца, потом остальные.
+  const categories = () => state.summaryCategories.concat(state.categories.filter(name => !state.summaryCategories.includes(name)));
+
+  function fillHome() {
+    $('cash').textContent = money(balance(CASH).left) + ' din';
+    $('others').textContent = '';
+    state.balances.filter(item => item.currency !== CASH).forEach(item =>
+      $('others').append(element('span', money(item.left) + ' ' + (SIGNS[item.currency] || item.currency))));
+  }
+
+  // ---------- Подключение ----------
+
+  function showConnect(target) {
+    open('connect');
+    $('connectApp').value = target ? target.app : '';
+    $('connectKey').value = target ? target.key : '';
+  }
+
+  async function connect() {
+    const target = { app: $('connectApp').value.trim(), key: $('connectKey').value.trim() };
+    if (!APP_PATTERN.test(target.app)) { note('Адрес должен начинаться с https://script.google.com и кончаться на /exec'); return; }
+    if (!target.key) { note('Впиши ключ'); return; }
+    $('saveConnect').disabled = true;
+    note('Проверяю связь…', true);
+    try {
+      const loaded = await call('state', undefined, target);
+      connection = target;
+      localStorage.setItem(CONNECTION_KEY, JSON.stringify(target));
+      setState(loaded);
+      open('home');
+      note('Подключено', true);
+    } catch (error) {
+      note(error.message);
+    }
+    $('saveConnect').disabled = false;
+  }
+
+  /** Ссылка из QR: всё после решётки остаётся в браузере и на сервер страницы не уходит. */
+  function connectionFromLink() {
+    const passed = new URLSearchParams(location.hash.slice(1));
+    if (location.hash) { history.replaceState(null, '', location.pathname); }
+    return passed.get('app') && passed.get('key') ? { app: passed.get('app'), key: passed.get('key') } : null;
+  }
+
+  async function showShare() {
+    open('share');
+    $('code').textContent = '';
+    try {
+      await loadScript(QR_WRITER);
+      const code = qrcode(0, 'M');
+      code.addData(location.origin + location.pathname + '#' + new URLSearchParams(connection));
+      code.make();
+      const image = element('img');
+      image.alt = 'Код для подключения телефона';
+      image.src = code.createDataURL(QR_CELL_PIXELS);
+      $('code').append(image);
+    } catch (error) {
+      note(error.message);
+    }
+  }
+
+  // ---------- Сканер ----------
+
+  const say = text => { $('scanText').textContent = text; };
+
+  function stopCamera() {
+    if ($('video').srcObject) { $('video').srcObject.getTracks().forEach(track => track.stop()); }
+    $('video').srcObject = null;
+  }
+
+  function showScan() {
+    open('scan');
+    scan();
+  }
+
+  async function createDetector() {
+    await loadScript(QR_READER);
+    return new BarcodeDetectionAPI.BarcodeDetector({ formats: ['qr_code'] });
   }
 
   async function scan() {
-    if (video.srcObject || isDone) { return; }
+    const started = operation;
+    say('Включаю камеру…');
     try {
-      video.srcObject = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
-      await video.play();
-      const detector = createDetector();
+      // Пока телефон включал камеру, экран могли закрыть.
+      if (operation !== started || document.hidden || isReadingReceipt || $('video').srcObject) { stream.getTracks().forEach(track => track.stop()); return; }
+      $('video').srcObject = stream;
+      await $('video').play();
+      const detector = await createDetector();
       say('Наведи на QR внизу чека');
-      while (!isDone && video.srcObject) {
-        const codes = await detector.detect(video);
-        if (codes.some(code => accept(code.rawValue))) { return; }
+      while ($('video').srcObject === stream) {
+        const codes = await detector.detect($('video'));
+        if ($('video').srcObject !== stream || codes.some(code => accept(code.rawValue))) { return; }
         await new Promise(resolve => setTimeout(resolve, SCAN_PAUSE_MS));
       }
     } catch (error) {
-      stop();
+      if (operation !== started || document.hidden) { return; }
+      stopCamera();
       say(error.name === 'NotAllowedError' ? 'Нет доступа к камере. Разреши её в настройках сайта или нажми «Фото чека»'
         : 'Камера не включилась: ' + error.message);
     }
   }
 
-  function createDetector() {
-    if (!window.BarcodeDetectionAPI) { throw new Error('не загрузилась библиотека, проверь интернет'); }
-    return new BarcodeDetectionAPI.BarcodeDetector({ formats: ['qr_code'] });
-  }
-
-  document.getElementById('photo').onchange = async event => {
-    const file = event.target.files[0];
-    event.target.value = '';
-    if (!file) { return; }
+  async function scanPhoto(file) {
+    stopCamera();
+    say('Читаю фото…');
     try {
-      say('Читаю фото…');
-      const codes = await createDetector().detect(await createImageBitmap(file));
+      const codes = await (await createDetector()).detect(await createImageBitmap(file));
       if (!codes.length) { say('На фото не нашёлся QR. Сними ближе и без бликов'); }
       codes.some(code => accept(code.rawValue));
     } catch (error) {
       say('Не получилось: ' + error.message);
     }
+  }
+
+  function accept(text) {
+    if (isReadingReceipt) { return true; }
+    if (!text.startsWith(RECEIPT_PREFIX)) { say('Это другой QR. Нужен код с фискального чека'); return false; }
+    readReceipt(text);
+    return true;
+  }
+
+  async function readReceipt(url) {
+    const started = operation;
+    isReadingReceipt = true;
+    stopCamera();
+    say('Чек прочитан, узнаю покупки…');
+    try {
+      const result = await call('receipt', url);
+      setState(result.state);
+      if (operation === started) { showPurchase(result.receipt); }
+    } catch (error) {
+      if (operation === started) { open('home'); note(error.message); }
+    }
+    isReadingReceipt = false;
+  }
+
+  // ---------- Покупка ----------
+
+  function showPurchase(data) {
+    receipt = data;
+    open('purchase');
+    $('purchaseTitle').textContent = receipt ? (receipt.isRefund ? 'Возврат по чеку' : 'Чек') : 'Без чека';
+    $('receiptPlace').textContent = receipt ? receipt.location || receipt.seller : '';
+    $('direction').hidden = Boolean(receipt);
+    setDirection(receipt && receipt.isRefund ? -1 : 1);
+    $('shop').value = receipt ? receipt.shop : '';
+    options($('category'), categories(), receipt ? receipt.category : '');
+    options($('currency'), state.currencies, receipt ? receipt.currency : CASH);
+    $('amount').value = receipt ? roundMoney(receipt.total) : '';
+    $('date').value = receipt ? receipt.date : state.today;
+    $('shopChips').textContent = '';
+    showItems();
+    showShopHint();
+    if (receipt && receipt.saved) {
+      note('Этот чек уже внесён: ' + receipt.saved);
+    } else if (receipt && receipt.warning) {
+      note(receipt.warning);
+    } else if (receipt && receipt.date.slice(0, 4) !== state.today.slice(0, 4)) {
+      note('Чек за ' + receipt.date.slice(0, 4) + ' год, а таблица на ' + state.today.slice(0, 4) + '-й. Записать можно, только если сменить дату.');
+    }
+    $('savePurchase').disabled = Boolean(receipt && receipt.saved);
+  }
+
+  function setDirection(value) {
+    direction = value;
+    document.querySelectorAll('#direction button').forEach(button => button.classList.toggle('on', Number(button.dataset.value) === value));
+  }
+
+  function showShopHint() {
+    const typed = $('shop').value.trim();
+    const isKnown = state.shops.includes(typed);
+    $('shopNew').hidden = !typed || isKnown;
+    $('shopNew').textContent = 'Нового магазина «' + typed + '» нет в списке, он добавится';
+  }
+
+  function showShopChips() {
+    const typed = plain($('shop').value.trim());
+    $('shopChips').textContent = '';
+    if (typed && !state.shops.includes($('shop').value.trim())) {
+      const starts = state.shops.filter(shop => plain(shop).startsWith(typed));
+      const contains = state.shops.filter(shop => !starts.includes(shop) && plain(shop).includes(typed));
+      starts.concat(contains).slice(0, MAX_CHIPS).forEach(shop => {
+        const chip = element('button', shop);
+        chip.onclick = () => chooseShop(shop);
+        $('shopChips').append(chip);
+      });
+    }
+    showShopHint();
+  }
+
+  function chooseShop(shop) {
+    $('shop').value = shop;
+    $('shopChips').textContent = '';
+    if (state.usualCategories[shop]) {
+      options($('category'), categories(), state.usualCategories[shop]);
+      showSplit();
+    }
+    showShopHint();
+  }
+
+  function showItems() {
+    const items = receipt ? receipt.items : [];
+    $('itemsBox').hidden = !items.length;
+    $('items').hidden = true;
+    $('itemsToggle').textContent = 'Товары (' + items.length + ') ▾';
+    $('items').textContent = '';
+    items.forEach(item => {
+      item.category = '';
+      const row = element('div', undefined, 'item');
+      const select = element('select');
+      options(select, categories(), '', 'статья чека');
+      select.onchange = () => { item.category = select.value; row.classList.toggle('moved', Boolean(select.value)); showSplit(); };
+      row.append(element('span', item.name), element('b', money(item.total)), select);
+      $('items').append(row);
+    });
+    showSplit();
+  }
+
+  /** Строки таблицы: отмеченные товары по своим статьям, всё остальное — в статью чека. Сумма всегда равна полю «Сумма». */
+  function parts() {
+    const category = $('category').value;
+    const total = parse($('amount').value);
+    const moved = {};
+    (receipt ? receipt.items : []).filter(item => item.category && item.category !== category)
+      .forEach(item => { moved[item.category] = (moved[item.category] || 0) + Math.abs(item.total); });
+    const result = Object.keys(moved).map(name => ({ category: name, amount: roundMoney(moved[name]) }))
+      .filter(part => part.amount !== 0);
+    const rest = Math.round((total - result.reduce((sum, part) => sum + part.amount, 0)) * 100) / 100;
+    if (rest !== 0 || !result.length) { result.unshift({ category: category, amount: rest }); }
+    return result.map(part => ({ category: part.category, amount: part.amount * direction }));
+  }
+
+  function showSplit() {
+    const list = parts();
+    $('split').hidden = list.length < 2;
+    $('split').textContent = 'Запишется строками: ' + list.map(part => (part.category || '?') + ' ' + money(part.amount)).join(', ');
+  }
+
+  // ---------- Обмен ----------
+
+  function showExchange() {
+    open('exchange');
+    const list = state.balances.filter(item => item.currency !== CASH).map(item => item.currency);
+    $('exchangeCurrency').textContent = '';
+    list.forEach(currency => {
+      const button = element('button', currency);
+      button.onclick = () => chooseExchange(currency);
+      $('exchangeCurrency').append(button);
+    });
+    $('given').value = '';
+    $('dinars').value = '';
+    $('exchangeDate').value = state.today;
+    chooseExchange(list[0]);
+  }
+
+  function chooseExchange(currency) {
+    exchangeCurrency = currency;
+    document.querySelectorAll('#exchangeCurrency button').forEach(button => button.classList.toggle('on', button.textContent === currency));
+    $('exchangeLeft').textContent = 'Сейчас есть: ' + money(balance(currency).left) + ' ' + (SIGNS[currency] || currency);
+    showRate();
+  }
+
+  function showRate() {
+    const given = parse($('given').value);
+    const dinars = parse($('dinars').value);
+    const rate = balance(exchangeCurrency).rate;
+    $('dinars').placeholder = given && rate ? 'примерно ' + money(given * rate) : '';
+    $('exchangeRate').textContent = given && dinars ? 'Курс обмена: ' + money(dinars / given) : '';
+  }
+
+  // ---------- Пересчёт наличных ----------
+
+  function showCount() {
+    open('count');
+    $('banknotes').textContent = '';
+    state.banknotes.forEach(value => {
+      const row = element('div', undefined, 'bank');
+      const input = element('input');
+      input.inputMode = 'numeric';
+      input.dataset.value = value;
+      input.placeholder = '0';
+      input.oninput = showCountTotal;
+      row.append(element('b', money(value)), input, element('span', '0'));
+      $('banknotes').append(row);
+    });
+    showCountTotal();
+  }
+
+  const countInputs = () => Array.from(document.querySelectorAll('#banknotes input'));
+  const countActual = () => countInputs().reduce((sum, input) => sum + parse(input.value) * Number(input.dataset.value), 0);
+
+  function showCountTotal() {
+    countInputs().forEach(input => { input.nextSibling.textContent = money(parse(input.value) * Number(input.dataset.value)); });
+    const expected = balance(CASH).left;
+    const difference = expected - countActual();
+    $('countActual').textContent = money(countActual()) + ' din';
+    $('countExpected').textContent = money(expected) + ' din';
+    $('countResult').textContent = Math.abs(difference) < 0.01 ? 'Всё сходится'
+      : difference > 0 ? 'Не хватает ' + money(difference) + '. Запишется в ' + LOSS
+        : 'Лишние ' + money(-difference) + '. Запишется в ' + LOSS + ' с минусом';
+  }
+
+  // ---------- Запись ----------
+
+  async function save(button, request) {
+    if (isSaving) { return; }
+    isSaving = true;
+    button.disabled = true;
+    const text = button.textContent;
+    button.textContent = 'Записываю…';
+    note('');
+    try {
+      const result = await call('save', Object.assign({ operation: operation }, request));
+      setState(result.state);
+      receipt = null;
+      open('home');
+      note('Записано. ' + result.message, true);
+    } catch (error) {
+      note(error.message);
+    }
+    isSaving = false;
+    button.disabled = false;
+    button.textContent = text;
+  }
+
+  $('savePurchase').onclick = () => {
+    const list = parts();
+    const problem = !$('shop').value.trim() ? 'Выбери магазин'
+      : !$('currency').value ? 'Выбери валюту: в чеке смешанная или неизвестная оплата'
+        : list.some(part => !part.category) ? 'Выбери статью'
+          : list.some(part => part.amount * direction <= 0) ? 'Проверь сумму' : '';
+    if (problem) { note(problem); return; }
+    save($('savePurchase'), {
+      kind: receipt ? 'receipt' : 'manual', date: $('date').value, shop: $('shop').value.trim(), currency: $('currency').value, parts: list,
+      number: receipt ? receipt.number : '', key: receipt ? receipt.key : ''
+    });
+  };
+  $('saveExchange').onclick = () => {
+    const amount = parse($('given').value);
+    const dinars = parse($('dinars').value);
+    if (!(amount > 0 && dinars > 0)) { note('Впиши, сколько отдаёшь и сколько получаешь'); return; }
+    save($('saveExchange'), { kind: 'exchange', date: $('exchangeDate').value, currency: exchangeCurrency, amount: amount, dinars: dinars });
+  };
+  $('saveCount').onclick = () => {
+    const counts = {};
+    countInputs().forEach(input => { counts[input.dataset.value] = parse(input.value); });
+    if (!countActual()) { note('Впиши количество купюр'); return; }
+    save($('saveCount'), { kind: 'count', date: state.today, counts: counts, expected: balance(CASH).left });
   };
 
-  // Телефон выключает камеру, когда страница уходит в фон.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); } else if (app) { scan(); } });
+  const SCREENS = { home: () => open('home'), scan: showScan, manual: () => showPurchase(null), exchange: showExchange, count: showCount, share: showShare };
+  const WITHOUT_STATE = ['home', 'scan', 'share'];
+  document.querySelectorAll('[data-open]').forEach(button => {
+    button.onclick = () => {
+      if (isSaving) { return; }
+      note('');
+      if (!state && !WITHOUT_STATE.includes(button.dataset.open)) {
+        note('Таблица ещё загружается…', true);
+        $('note').dataset.isLoading = 'yes';
+        loadState();
+        return;
+      }
+      SCREENS[button.dataset.open]();
+    };
+  });
+  document.querySelectorAll('#direction button').forEach(button => { button.onclick = () => { setDirection(Number(button.dataset.value)); showSplit(); }; });
+  $('shop').oninput = showShopChips;
+  $('shop').onchange = () => { if (state.shops.includes($('shop').value.trim())) { chooseShop($('shop').value.trim()); } };
+  $('category').onchange = showSplit;
+  $('amount').oninput = showSplit;
+  $('given').oninput = showRate;
+  $('dinars').oninput = showRate;
+  $('itemsToggle').onclick = () => { $('items').hidden = !$('items').hidden; };
+  $('saveConnect').onclick = connect;
+  $('photo').onchange = event => { const file = event.target.files[0]; event.target.value = ''; if (file) { scanPhoto(file); } };
 
-  if (app) {
-    document.getElementById('back').href = app;
-    scan();
-  } else {
-    say('Открой сканер кнопкой «Сканировать чек» в приложении');
+  // В фоне телефон выключает камеру, а остатки и дата за это время устаревают.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopCamera(); return; }
+    if (isOpen('scan') && !$('video').srcObject && !isReadingReceipt) { scan(); }
+    if (isOpen('home') && connection && !isSaving) { loadState(); }
+  });
+
+  function start() {
+    // После перезагрузки страницы открыт главный экран, а в истории может остаться отметка о внутреннем.
+    history.replaceState(null, '');
+    connection = JSON.parse(localStorage.getItem(CONNECTION_KEY) || 'null');
+    const passed = connectionFromLink();
+    const isNew = passed && (!connection || passed.app !== connection.app || passed.key !== connection.key);
+    if (isNew && (!connection || confirm('Подключить приложение к другой таблице?'))) {
+      showConnect(passed);
+      connect();
+    } else if (connection) {
+      loadState();
+    } else {
+      showConnect(null);
+    }
+    loadScript(QR_READER).catch(() => {});
   }
+
+  start();
 </script>
 </body>
 </html>
