@@ -97,9 +97,8 @@
   <h1 id="purchaseTitle"></h1>
   <div class="muted" id="receiptPlace"></div>
   <div class="switch" id="direction"><button data-value="1">Расход</button><button data-value="-1">Приход</button></div>
-  <label>Магазин<input id="shop" autocomplete="off" placeholder="начни вводить название"></label>
+  <label>Магазин<input id="shop" autocomplete="off" ></label>
   <div class="chips" id="shopChips"></div>
-  <div class="muted" id="shopNew" hidden></div>
   <label>Статья<select id="category"></select></label>
   <div class="pair">
     <label>Сумма<input id="amount" inputmode="decimal" autocomplete="off"></label>
@@ -132,7 +131,7 @@
   <button class="back" data-open="home">← Назад</button>
   <h1>Наличные на руках</h1>
   <div class="muted">Сколько купюр каждого номинала</div>
-  <div id="banknotes"></div>
+  <form id="banknotes"></form>
   <div class="total"><span>На руках</span><span id="countActual"></span></div>
   <div class="total"><span>В бюджете</span><span id="countExpected"></span></div>
   <div class="note good" id="countResult"></div>
@@ -427,13 +426,13 @@
     $('direction').hidden = Boolean(receipt);
     setDirection(receipt && receipt.isRefund ? -1 : 1);
     $('shop').value = receipt ? receipt.shop : '';
+    $('shop').placeholder = receipt && receipt.receiptShop || 'название';
     options($('category'), categories(), receipt ? receipt.category : '');
     options($('currency'), state.currencies, receipt ? receipt.currency : CASH);
     $('amount').value = receipt ? roundMoney(receipt.total) : '';
     $('date').value = receipt ? receipt.date : state.today;
-    $('shopChips').textContent = '';
+    showShopChips();
     showItems();
-    showShopHint();
     if (receipt && receipt.saved) {
       note('Этот чек уже внесён: ' + receipt.saved);
     } else if (receipt && receipt.warning) {
@@ -449,26 +448,25 @@
     document.querySelectorAll('#direction button').forEach(button => button.classList.toggle('on', Number(button.dataset.value) === value));
   }
 
-  function showShopHint() {
-    const typed = $('shop').value.trim();
-    const isKnown = state.shops.includes(typed);
-    $('shopNew').hidden = !typed || isKnown;
-    $('shopNew').textContent = 'Нового магазина «' + typed + '» нет в списке, он добавится';
-  }
+  /** Пустое поле означает название из чека. */
+  const shopName = () => $('shop').value.trim() || (receipt && receipt.receiptShop) || '';
 
   function showShopChips() {
-    const typed = plain($('shop').value.trim());
-    $('shopChips').textContent = '';
-    if (typed && !state.shops.includes($('shop').value.trim())) {
+    const value = $('shop').value.trim();
+    const typed = plain(value);
+    let found = [];
+    if (!typed) {
+      found = receipt ? [] : state.manualShops;
+    } else if (!state.shops.includes(value) && !(receipt && receipt.shop === value)) {
       const starts = state.shops.filter(shop => plain(shop).startsWith(typed));
-      const contains = state.shops.filter(shop => !starts.includes(shop) && plain(shop).includes(typed));
-      starts.concat(contains).slice(0, MAX_CHIPS).forEach(shop => {
-        const chip = element('button', shop);
-        chip.onclick = () => chooseShop(shop);
-        $('shopChips').append(chip);
-      });
+      found = starts.concat(state.shops.filter(shop => !starts.includes(shop) && plain(shop).includes(typed)));
     }
-    showShopHint();
+    $('shopChips').textContent = '';
+    found.slice(0, MAX_CHIPS).forEach(shop => {
+      const chip = element('button', shop);
+      chip.onclick = () => chooseShop(shop);
+      $('shopChips').append(chip);
+    });
   }
 
   function chooseShop(shop) {
@@ -478,7 +476,6 @@
       options($('category'), categories(), state.usualCategories[shop]);
       showSplit();
     }
-    showShopHint();
   }
 
   function showItems() {
@@ -543,11 +540,15 @@
     showRate();
   }
 
+  /** Сумма по курсу из таблицы, в целых динарах; без курса — 0. */
+  const expectedDinars = () => Math.round(parse($('given').value) * balance(exchangeCurrency).rate);
+  /** Пустое поле означает согласие с подсказкой. */
+  const receivedDinars = () => $('dinars').value.trim() ? parse($('dinars').value) : expectedDinars();
+
   function showRate() {
     const given = parse($('given').value);
-    const dinars = parse($('dinars').value);
-    const rate = balance(exchangeCurrency).rate;
-    $('dinars').placeholder = given && rate ? 'примерно ' + money(given * rate) : '';
+    const dinars = receivedDinars();
+    $('dinars').placeholder = expectedDinars() ? money(expectedDinars()) : '';
     $('exchangeRate').textContent = given && dinars ? 'Курс обмена: ' + money(dinars / given) : '';
   }
 
@@ -563,10 +564,22 @@
       input.dataset.value = value;
       input.placeholder = '0';
       input.oninput = showCountTotal;
+      input.autocomplete = 'off';
+      input.enterKeyHint = value === state.banknotes[state.banknotes.length - 1] ? 'done' : 'next';
+      input.onkeydown = goToNextBanknote;
       row.append(element('b', money(value)), input, element('span', '0'));
       $('banknotes').append(row);
     });
     showCountTotal();
+  }
+
+  /** Ввод ведёт к следующему номиналу, на последнем убирает клавиатуру. Часть клавиатур вместо нажатия сама переходит по полям формы. */
+  function goToNextBanknote(event) {
+    if (event.key !== 'Enter') { return; }
+    event.preventDefault();
+    const inputs = countInputs();
+    const next = inputs[inputs.indexOf(event.target) + 1];
+    if (next) { next.focus(); next.select(); } else { event.target.blur(); }
   }
 
   const countInputs = () => Array.from(document.querySelectorAll('#banknotes input'));
@@ -608,19 +621,19 @@
 
   $('savePurchase').onclick = () => {
     const list = parts();
-    const problem = !$('shop').value.trim() ? 'Выбери магазин'
+    const problem = !shopName() ? 'Впиши магазин'
       : !$('currency').value ? 'Выбери валюту: в чеке смешанная или неизвестная оплата'
         : list.some(part => !part.category) ? 'Выбери статью'
           : list.some(part => part.amount * direction <= 0) ? 'Проверь сумму' : '';
     if (problem) { note(problem); return; }
     save($('savePurchase'), {
-      kind: receipt ? 'receipt' : 'manual', date: $('date').value, shop: $('shop').value.trim(), currency: $('currency').value, parts: list,
-      number: receipt ? receipt.number : '', key: receipt ? receipt.key : ''
+      kind: receipt ? 'receipt' : 'manual', date: $('date').value, shop: shopName(), currency: $('currency').value, parts: list,
+      number: receipt ? receipt.number : '', key: receipt ? receipt.key : '', receiptShop: receipt ? receipt.receiptShop : ''
     });
   };
   $('saveExchange').onclick = () => {
     const amount = parse($('given').value);
-    const dinars = parse($('dinars').value);
+    const dinars = receivedDinars();
     if (!(amount > 0 && dinars > 0)) { note('Впиши, сколько отдаёшь и сколько получаешь'); return; }
     save($('saveExchange'), { kind: 'exchange', date: $('exchangeDate').value, currency: exchangeCurrency, amount: amount, dinars: dinars });
   };
@@ -653,6 +666,7 @@
   $('amount').oninput = showSplit;
   $('given').oninput = showRate;
   $('dinars').oninput = showRate;
+  $('banknotes').onsubmit = event => event.preventDefault();
   $('itemsToggle').onclick = () => { $('items').hidden = !$('items').hidden; };
   $('saveConnect').onclick = connect;
   $('photo').onchange = event => { const file = event.target.files[0]; event.target.value = ''; if (file) { scanPhoto(file); } };
