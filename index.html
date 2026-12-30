@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Сканер чека</title>
+<link rel="icon" href="icon.png">
+<style>
+  body { margin: 0; background: #10121c; color: #fff; font: 16px/1.4 Roboto, sans-serif; }
+  #view { position: relative; height: 72vh; height: 72svh; overflow: hidden; background: #000; }
+  video { width: 100%; height: 100%; object-fit: cover; }
+  #frame { position: absolute; left: 50%; top: 50%; width: min(76vw, 60svh); aspect-ratio: 1; transform: translate(-50%, -50%);
+    border: 3px solid rgba(255, 255, 255, .85); border-radius: 18px; }
+  #text { padding: 14px 16px 4px; text-align: center; min-height: 44px; }
+  .row { display: flex; gap: 12px; padding: 10px 16px; }
+  .row > * { flex: 1; padding: 14px 8px; border: 0; border-radius: 12px; background: #2a2e42; color: #fff; font: 500 16px Roboto, sans-serif;
+    text-align: center; text-decoration: none; }
+  input { display: none; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js"
+  integrity="sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="view"><video id="video" playsinline muted></video><div id="frame"></div></div>
+<div id="text">Включаю камеру…</div>
+<div class="row">
+  <a id="back" href="#">Назад</a>
+  <label>Фото чека<input id="photo" type="file" accept="image/*" capture="environment"></label>
+</div>
+<script>
+  // Страница только читает QR и передаёт ссылку из него в приложение. Данных и паролей здесь нет.
+  const RECEIPT_PREFIX = 'https://suf.purs.gov.rs/v/?vl=';
+  const APP_PATTERN = /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/(exec|dev)$/;
+  const APP_KEY = 'budget-app-url';
+  const SCAN_PAUSE_MS = 120;
+
+  const video = document.getElementById('video');
+  const say = text => { document.getElementById('text').textContent = text; };
+  let isDone = false;
+
+  /** Адрес приложения приходит от него самого после решётки и запоминается на телефоне. */
+  function findApp() {
+    const passed = new URLSearchParams(location.hash.slice(1)).get('app');
+    if (passed && APP_PATTERN.test(passed)) { localStorage.setItem(APP_KEY, passed); }
+    const saved = localStorage.getItem(APP_KEY) || '';
+    return APP_PATTERN.test(saved) ? saved : '';
+  }
+
+  const app = findApp();
+
+  function accept(text) {
+    if (!text.startsWith(RECEIPT_PREFIX)) { say('Это другой QR. Нужен код с фискального чека'); return false; }
+    isDone = true;
+    stop();
+    say('Чек прочитан, открываю…');
+    location.replace(app + '?r=' + encodeURIComponent(text));
+    return true;
+  }
+
+  function stop() {
+    if (video.srcObject) { video.srcObject.getTracks().forEach(track => track.stop()); }
+    video.srcObject = null;
+  }
+
+  async function scan() {
+    if (video.srcObject || isDone) { return; }
+    try {
+      video.srcObject = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      await video.play();
+      const detector = createDetector();
+      say('Наведи на QR внизу чека');
+      while (!isDone && video.srcObject) {
+        const codes = await detector.detect(video);
+        if (codes.some(code => accept(code.rawValue))) { return; }
+        await new Promise(resolve => setTimeout(resolve, SCAN_PAUSE_MS));
+      }
+    } catch (error) {
+      stop();
+      say(error.name === 'NotAllowedError' ? 'Нет доступа к камере. Разреши её в настройках сайта или нажми «Фото чека»'
+        : 'Камера не включилась: ' + error.message);
+    }
+  }
+
+  function createDetector() {
+    if (!window.BarcodeDetectionAPI) { throw new Error('не загрузилась библиотека, проверь интернет'); }
+    return new BarcodeDetectionAPI.BarcodeDetector({ formats: ['qr_code'] });
+  }
+
+  document.getElementById('photo').onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) { return; }
+    try {
+      say('Читаю фото…');
+      const codes = await createDetector().detect(await createImageBitmap(file));
+      if (!codes.length) { say('На фото не нашёлся QR. Сними ближе и без бликов'); }
+      codes.some(code => accept(code.rawValue));
+    } catch (error) {
+      say('Не получилось: ' + error.message);
+    }
+  };
+
+  // Телефон выключает камеру, когда страница уходит в фон.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); } else if (app) { scan(); } });
+
+  if (app) {
+    document.getElementById('back').href = app;
+    scan();
+  } else {
+    say('Открой сканер кнопкой «Сканировать чек» в приложении');
+  }
+</script>
+</body>
+</html>
